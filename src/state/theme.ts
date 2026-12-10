@@ -66,7 +66,9 @@ function applyAccent(hex: string) {
   const base = dark ? mix(hex, "#ffffff", 0.3) : hex;
   const hover = dark ? mix(hex, "#ffffff", 0.45) : mix(hex, "#000000", 0.12);
   const soft = dark ? mix(hex, "#18181f", 0.78) : mix(hex, "#ffffff", 0.88);
-  const fg = luminance(base) > 0.45 ? "#0f0f14" : "#ffffff";
+  const l = luminance(base);
+  const contrast = (other: number) => (Math.max(l, other) + 0.05) / (Math.min(l, other) + 0.05);
+  const fg = contrast(luminance("#0f0f14")) > contrast(1) ? "#0f0f14" : "#ffffff";
   root.style.setProperty("--accent", base);
   root.style.setProperty("--accent-hover", hover);
   root.style.setProperty("--accent-fg", fg);

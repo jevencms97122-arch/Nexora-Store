@@ -1,16 +1,17 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { motion } from "motion/react";
-import { Copy, Minus, Plus, RefreshCw, Search, Settings, Square, X } from "lucide-react";
+import { Compass, Copy, Library, Minus, Plus, RefreshCw, Search, Settings, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { inTauri } from "../lib/native";
+import { inTauri, isAndroid } from "../lib/native";
+import { useIsPhone } from "../lib/useMedia";
 import { useNav, type Tab } from "../state/nav";
 import { useStore } from "../state/store";
 import { useUpdater } from "../state/updater";
 import { Button, IconButton } from "./ui";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "store", label: "Découvrir" },
-  { id: "library", label: "Bibliothèque" },
+const TABS: { id: Tab; label: string; icon: typeof Compass }[] = [
+  { id: "store", label: "Découvrir", icon: Compass },
+  { id: "library", label: "Bibliothèque", icon: Library },
 ];
 
 export function Logo() {
@@ -32,7 +33,7 @@ function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || isAndroid) return;
     const win = getCurrentWindow();
     let unlisten: (() => void) | undefined;
     const sync = () => win.isMaximized().then(setMaximized).catch(() => {});
@@ -41,7 +42,7 @@ function WindowControls() {
     return () => unlisten?.();
   }, []);
 
-  if (!inTauri) return null;
+  if (!inTauri || isAndroid) return null;
   const win = getCurrentWindow();
   const btn = "grid h-full w-[46px] place-items-center text-muted transition-colors hover:bg-surface-2 hover:text-fg";
 
@@ -60,11 +61,48 @@ function WindowControls() {
   );
 }
 
+/** Phone: the tabs sit at the bottom of the screen. */
+export function BottomTabs() {
+  const { tab, setTab, query } = useNav();
+  return (
+    <nav className="relative z-40 flex shrink-0 border-t border-line/70 bg-bg">
+      {TABS.map((t) => {
+        const active = tab === t.id && !query;
+        const Icon = t.icon;
+        return (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            aria-current={active ? "page" : undefined}
+            className={`flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors ${
+              active ? "text-fg" : "text-muted"
+            }`}
+          >
+            <span className="relative grid h-8 w-16 place-items-center">
+              {active && (
+                <motion.span
+                  layoutId="tab-pill-bottom"
+                  className="absolute inset-0 rounded-full bg-accent-soft"
+                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                />
+              )}
+              <Icon className={`relative size-5 ${active ? "text-accent" : ""}`} />
+            </span>
+            {t.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function TopBar() {
   const { tab, setTab, query, setQuery, openForm, setSettingsOpen, closeApp } = useNav();
   const { provider } = useStore();
   const updater = useUpdater();
   const input = useRef<HTMLInputElement>(null);
+  const phone = useIsPhone();
+  const updateShown = updater.status === "available" || updater.status === "downloading" || updater.status === "installing";
 
   // Ctrl+K / Ctrl+F focus the search field
   useEffect(() => {
@@ -79,10 +117,57 @@ export function TopBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const search = (
+    <label className="group flex h-10 w-full max-w-md items-center gap-2.5 rounded-full bg-surface-2 px-4 ring-accent/40 transition-[box-shadow,background-color] focus-within:bg-surface focus-within:ring-2">
+      <Search className="size-4 shrink-0 text-muted" />
+      <input
+        ref={input}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          closeApp();
+        }}
+        onKeyDown={(e) => e.key === "Escape" && (setQuery(""), input.current?.blur())}
+        placeholder="Rechercher des jeux et des apps"
+        className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+      />
+      {query ? (
+        <button aria-label="Effacer" onClick={() => setQuery("")} className="text-muted hover:text-fg">
+          <X className="size-4" />
+        </button>
+      ) : (
+        !phone && !isAndroid && (
+          <kbd className="rounded-md border border-line px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted">Ctrl K</kbd>
+        )
+      )}
+    </label>
+  );
+
+  if (phone) {
+    return (
+      <header className="relative z-40 shrink-0 border-b border-line/70 bg-bg px-4 pb-3">
+        <div className="flex h-14 items-center justify-between">
+          <Logo />
+          <div className="flex items-center gap-1">
+            {updateShown && (
+              <IconButton label="Mise à jour disponible" onClick={() => setSettingsOpen(true)} className="text-accent">
+                <RefreshCw className="size-[18px]" />
+              </IconButton>
+            )}
+            <IconButton label="Paramètres" onClick={() => setSettingsOpen(true)}>
+              <Settings className="size-[18px]" />
+            </IconButton>
+          </div>
+        </div>
+        {search}
+      </header>
+    );
+  }
+
   return (
     <header
       data-tauri-drag-region
-      className="relative z-40 flex h-16 shrink-0 items-center gap-6 border-b border-line/70 bg-bg/80 px-4 pl-6 backdrop-blur-xl"
+      className="relative z-40 flex h-16 shrink-0 items-center gap-6 border-b border-line/70 bg-bg px-4 pl-6"
     >
       <Logo />
 
@@ -111,31 +196,11 @@ export function TopBar() {
       </nav>
 
       <div className="flex flex-1 justify-center" data-tauri-drag-region>
-        <label className="group flex h-10 w-full max-w-md items-center gap-2.5 rounded-full bg-surface-2 px-4 ring-accent/40 transition-[box-shadow,background-color] focus-within:bg-surface focus-within:ring-2">
-          <Search className="size-4 shrink-0 text-muted" />
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              closeApp();
-            }}
-            onKeyDown={(e) => e.key === "Escape" && (setQuery(""), input.current?.blur())}
-            placeholder="Rechercher des jeux et des apps"
-            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
-          />
-          {query ? (
-            <button aria-label="Effacer" onClick={() => setQuery("")} className="text-muted hover:text-fg">
-              <X className="size-4" />
-            </button>
-          ) : (
-            <kbd className="rounded-md border border-line px-1.5 py-0.5 text-[10px] font-medium text-muted">Ctrl K</kbd>
-          )}
-        </label>
+        {search}
       </div>
 
       <div className="flex items-center gap-1.5 self-stretch">
-        {(updater.status === "available" || updater.status === "downloading") && (
+        {updateShown && (
           <Button size="sm" variant="secondary" onClick={() => setSettingsOpen(true)} className="h-9 px-4 text-accent">
             <RefreshCw className="size-4" /> Mise à jour disponible
           </Button>

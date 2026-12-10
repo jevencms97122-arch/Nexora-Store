@@ -1,3 +1,4 @@
+mod android;
 mod commands;
 mod launcher;
 mod pocketbase;
@@ -40,12 +41,15 @@ const SCHEMA_V3: &str = "DROP TABLE IF EXISTS apps;";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == "--restore-shortcuts") {
-        launcher::restore_all();
-        return;
-    }
-    let launch_request = launcher::parse(&args);
+    #[cfg(desktop)]
+    let launch_request = {
+        let args: Vec<String> = std::env::args().collect();
+        if args.iter().any(|a| a == "--restore-shortcuts") {
+            launcher::restore_all();
+            return;
+        }
+        launcher::parse(&args)
+    };
 
     let migrations = vec![
         Migration {
@@ -68,14 +72,22 @@ pub fn run() {
         },
     ];
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    #[cfg(desktop)]
+    let builder = builder
         // Must stay first: a second start hands over before anything else is initialised.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             launcher::on_second_instance(app, &argv);
         }))
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_process::init());
+
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android::init());
+
+    builder
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
@@ -88,10 +100,13 @@ pub fn run() {
                 let _ = std::fs::remove_dir_all(dir.join("staging"));
             }
             // Started from a desktop shortcut: only the small update window opens.
+            #[cfg(desktop)]
             match &launch_request {
                 Some(request) => launcher::open_window(app.handle(), request)?,
                 None => launcher::show_main(app.handle())?,
             }
+            #[cfg(mobile)]
+            launcher::show_main(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,6 +124,13 @@ pub fn run() {
             commands::delete_app_files,
             launcher::sync_shortcuts,
             launcher::app_in_use,
+            android::android_install_apk,
+            android::android_packages,
+            android::android_launch,
+            android::android_uninstall,
+            android::android_pin_shortcut,
+            android::android_take_launch_request,
+            android::android_move_to_back,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

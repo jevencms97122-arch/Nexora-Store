@@ -1,6 +1,6 @@
 # Nexora Store
 
-Un store minimaliste façon Play Store pour PC (Windows), sans compte, pour publier et installer des jeux et des applications.
+Un store minimaliste façon Play Store pour PC (Windows) et Android, sans compte, pour publier et installer des jeux et des applications.
 Construit avec **Tauri 2** (Rust) + **React / TypeScript**, **Tailwind CSS** et **Motion** pour les animations.
 
 ## Lancer
@@ -11,6 +11,37 @@ npm run tauri dev      # l'application complète
 npm run dev            # l'interface seule dans un navigateur, avec des données de démo
 npm run tauri build    # installeur .exe (NSIS) dans src-tauri/target/release/bundle
 ```
+
+## Android
+
+Il faut le SDK Android, le NDK (dans le SDK) et les variables `ANDROID_HOME` et `NDK_HOME`.
+
+```bash
+npm run android:dev      # sur un téléphone branché en USB (débogage USB activé)
+npm run android:build    # APK dans src-tauri/gen/android/app/build/outputs/apk/
+```
+
+- Les APK de version sont signés avec la clé décrite dans `src-tauri/gen/android/keystore.properties`
+  (jamais commitée). **Garde toujours la même clé** : Android refuse une mise à jour signée avec une autre.
+- Le numéro de version vient de `src-tauri/tauri.conf.json` (`version`), comme sur Windows.
+
+### Publier une mise à jour de Nexora Store pour Android
+
+1. Monte la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
+2. `npm run android:build`.
+3. Dans PocketBase, collection `store_releases` : nouvel enregistrement avec `platform` = `android`,
+   `version` (ex. `0.2.0`), le fichier `apk` (`app-universal-release.apk`) et des `notes` facultatives.
+
+Au lancement (et à chaque retour dans l'app), Nexora Store compare sa version à la plus récente de
+`store_releases`, télécharge l'APK et l'installe. Sur Android 12 et plus, à partir de la 2e mise à jour,
+l'installation se fait sans confirmation ; avant, Android affiche « Mettre à jour ? ».
+
+### Applications du catalogue
+
+Dans le formulaire (sur PC), ajoute le fichier **Android (.apk)** à côté du fichier Windows.
+Sur le téléphone, seules les apps qui ont un APK apparaissent. Sur la fiche d'une app installée,
+le bouton « maison » ajoute une icône sur l'écran d'accueil qui passe par Nexora Store :
+elle vérifie s'il y a une mise à jour, l'installe, puis ouvre l'app (comme les raccourcis du bureau sur Windows).
 
 ## Fonctionnement (mode local)
 

@@ -29,7 +29,11 @@ export function Discover() {
       <EmptyState
         icon={<LayoutGrid className="size-11" strokeWidth={1.6} />}
         title="Rien dans le store pour l'instant"
-        text="Glisse un fichier .exe, .msi ou .zip dans la fenêtre, ou clique sur Ajouter pour publier ta première entrée dans le store."
+        text={
+          provider.canEdit
+            ? "Glisse un fichier .exe, .msi, .zip ou .apk dans la fenêtre, ou clique sur Ajouter."
+            : "Les jeux et les applications publiés apparaîtront ici."
+        }
         action={
           provider.canEdit && (
             <Button size="lg" onClick={() => openForm(null)}>
@@ -45,8 +49,8 @@ export function Discover() {
   const chips = [{ id: "all", name: "Tout" }, ...categories];
 
   return (
-    <div className="space-y-9 pt-6 pb-16">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-8">
+    <div className="space-y-7 pt-4 pb-16 sm:space-y-9 sm:pt-6">
+      <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 sm:px-8">
         {chips.map((c) => {
           const active = (selected?.id ?? "all") === c.id;
           return (
@@ -80,17 +84,17 @@ export function Discover() {
             exit={{ opacity: 0, transition: { duration: 0.12 } }}
           >
             <Hero apps={featured} />
-            <Row title="Nouveautés" index={0}>
-              {list.slice(0, 15).map((a, i) => (
-                <AppCard key={a.id} app={a} variant={variantOf(a)} scope="new-store" index={i} />
+            <Row title="Nouveautés">
+              {list.slice(0, 15).map((a) => (
+                <AppCard key={a.id} app={a} variant={variantOf(a)} scope="new-store" />
               ))}
             </Row>
-            {categories.map((c, ci) => {
+            {categories.map((c) => {
               const items = list.filter((a) => a.category === c.id);
               return (
-                <Row key={c.id} title={c.name} index={ci + 1} onMore={items.length > 4 ? () => setCategory(c.id) : undefined}>
-                  {items.map((a, i) => (
-                    <AppCard key={a.id} app={a} variant={variantOf(a)} scope={`cat-${c.id}`} index={i} />
+                <Row key={c.id} title={c.name} onMore={items.length > 4 ? () => setCategory(c.id) : undefined}>
+                  {items.map((a) => (
+                    <AppCard key={a.id} app={a} variant={variantOf(a)} scope={`cat-${c.id}`} />
                   ))}
                 </Row>
               );
@@ -102,7 +106,7 @@ export function Discover() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.12 } }}
-            className="px-8"
+            className="px-4 sm:px-8"
           >
             <h2 className="mb-5 font-display text-2xl font-semibold tracking-tight">{selected.name}</h2>
             <div
@@ -112,8 +116,8 @@ export function Discover() {
             >
               {list
                 .filter((a) => a.category === selected.id)
-                .map((a, i) => (
-                  <AppCard key={a.id} app={a} variant={variantOf(a)} scope={`grid-${selected.id}`} index={i} fluid />
+                .map((a) => (
+                  <AppCard key={a.id} app={a} variant={variantOf(a)} scope={`grid-${selected.id}`} fluid />
                 ))}
             </div>
           </motion.div>

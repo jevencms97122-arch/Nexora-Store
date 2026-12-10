@@ -169,6 +169,48 @@
         "protected": false
       },
       {
+        "id": "file_android_package",
+        "name": "androidPackage",
+        "type": "file",
+        "required": false,
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "maxSelect": 1,
+        "maxSize": 8589934592,
+        "mimeTypes": [],
+        "thumbs": [],
+        "protected": false
+      },
+      {
+        "id": "text_android_version",
+        "name": "androidVersion",
+        "type": "text",
+        "required": false,
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "min": 0,
+        "max": 0,
+        "pattern": "",
+        "autogeneratePattern": "",
+        "primaryKey": false
+      },
+      {
+        "id": "text_android_app_id",
+        "name": "androidAppId",
+        "type": "text",
+        "required": false,
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "min": 0,
+        "max": 0,
+        "pattern": "",
+        "autogeneratePattern": "",
+        "primaryKey": false
+      },
+      {
         "id": "autodate_created",
         "name": "created",
         "type": "autodate",
@@ -180,6 +222,109 @@
       },
       {
         "id": "autodate_updated",
+        "name": "updated",
+        "type": "autodate",
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ],
+    "indexes": []
+  },
+  {
+    "id": "pbc_nexora_store_releases",
+    "name": "store_releases",
+    "type": "base",
+    "system": false,
+    "listRule": "",
+    "viewRule": "",
+    "createRule": null,
+    "updateRule": null,
+    "deleteRule": null,
+    "fields": [
+      {
+        "autogeneratePattern": "[a-z0-9]{15}",
+        "hidden": false,
+        "id": "text3208210256",
+        "max": 15,
+        "min": 15,
+        "name": "id",
+        "pattern": "^[a-z0-9]+$",
+        "presentable": false,
+        "primaryKey": true,
+        "required": true,
+        "system": true,
+        "type": "text"
+      },
+      {
+        "id": "select_release_platform",
+        "name": "platform",
+        "type": "select",
+        "required": true,
+        "system": false,
+        "hidden": false,
+        "presentable": true,
+        "maxSelect": 1,
+        "values": [
+          "android"
+        ]
+      },
+      {
+        "id": "text_release_version",
+        "name": "version",
+        "type": "text",
+        "required": true,
+        "system": false,
+        "hidden": false,
+        "presentable": true,
+        "min": 0,
+        "max": 0,
+        "pattern": "",
+        "autogeneratePattern": "",
+        "primaryKey": false
+      },
+      {
+        "id": "file_release_apk",
+        "name": "apk",
+        "type": "file",
+        "required": true,
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "maxSelect": 1,
+        "maxSize": 2147483648,
+        "mimeTypes": [],
+        "thumbs": [],
+        "protected": false
+      },
+      {
+        "id": "text_release_notes",
+        "name": "notes",
+        "type": "text",
+        "required": false,
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "min": 0,
+        "max": 0,
+        "pattern": "",
+        "autogeneratePattern": "",
+        "primaryKey": false
+      },
+      {
+        "id": "autodate_release_created",
+        "name": "created",
+        "type": "autodate",
+        "system": false,
+        "hidden": false,
+        "presentable": false,
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "id": "autodate_release_updated",
         "name": "updated",
         "type": "autodate",
         "system": false,

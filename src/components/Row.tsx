@@ -1,3 +1,4 @@
+import { useIsPhone } from "../lib/useMedia";
 import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -6,13 +7,14 @@ interface Props {
   title: string;
   onMore?: () => void;
   children: ReactNode;
-  index?: number;
   /** Horizontal padding, so the shelf can bleed to the edges of its container. */
   gutter?: number;
 }
 
 /** Horizontally scrolling shelf, Play Store style, with arrows on hover. */
-export function Row({ title, onMore, children, index = 0, gutter = 32 }: Props) {
+export function Row({ title, onMore, children, gutter: wanted }: Props) {
+  const phone = useIsPhone();
+  const gutter = phone ? 16 : (wanted ?? 32);
   const ref = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -38,15 +40,10 @@ export function Row({ title, onMore, children, index = 0, gutter = 32 }: Props) 
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
   };
 
-  const arrow = "absolute top-[38%] z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface/95 text-fg shadow-lg shadow-black/10 backdrop-blur transition-all duration-200 hover:scale-105";
+  const arrow = "absolute top-[38%] z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-surface text-fg opacity-0 shadow-lg shadow-black/20 transition-opacity duration-150 group-hover/row:opacity-100 focus-visible:opacity-100";
 
   return (
-    <motion.section
-      className="group/row relative"
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.06, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <section className="group/row relative">
       <div className="mb-3.5 flex items-end justify-between" style={{ paddingInline: gutter }}>
         <h2 className="font-display text-lg font-semibold tracking-tight">{title}</h2>
         {onMore && (
@@ -60,7 +57,7 @@ export function Row({ title, onMore, children, index = 0, gutter = 32 }: Props) 
           ref={ref}
           layoutScroll
           onScroll={update}
-          className="no-scrollbar flex snap-x gap-5 overflow-x-auto pt-1 pb-3"
+          className="no-scrollbar flex snap-x gap-4 overflow-x-auto pt-1 pb-3 sm:gap-5"
           style={{ paddingInline: gutter, scrollPaddingInline: gutter }}
         >
           {children}
@@ -68,18 +65,18 @@ export function Row({ title, onMore, children, index = 0, gutter = 32 }: Props) 
         <button
           aria-label="Précédent"
           onClick={() => scroll(-1)}
-          className={`${arrow} left-3 ${canLeft ? "opacity-0 group-hover/row:opacity-100" : "pointer-events-none opacity-0"}`}
+          className={`${arrow} left-3 ${canLeft ? "" : "invisible"}`}
         >
           <ChevronLeft className="size-5" />
         </button>
         <button
           aria-label="Suivant"
           onClick={() => scroll(1)}
-          className={`${arrow} right-3 ${canRight ? "opacity-0 group-hover/row:opacity-100" : "pointer-events-none opacity-0"}`}
+          className={`${arrow} right-3 ${canRight ? "" : "invisible"}`}
         >
           <ChevronRight className="size-5" />
         </button>
       </div>
-    </motion.section>
+    </section>
   );
 }

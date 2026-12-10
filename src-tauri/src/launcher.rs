@@ -1,3 +1,5 @@
+#![cfg_attr(mobile, allow(dead_code))]
+
 //! Launching an app from its desktop shortcut, through the store.
 //!
 //! Desktop shortcuts of apps that don't update themselves are pointed at the store
@@ -5,10 +7,12 @@
 //! checks for an update before starting the app. If it is already open, the app starts at once.
 //! The real path stays in the shortcut, so it can always be put back as it was.
 
-use crate::commands::{blocking, collect_lnks, data_dir, env_path, resolve_any, shell_open, CmdResult};
+use crate::commands::{blocking, collect_lnks, data_dir, env_path, resolve_any, CmdResult};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, WebviewWindowBuilder};
+#[cfg(desktop)]
+use {crate::commands::shell_open, tauri::{Manager, WebviewUrl}};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +29,7 @@ pub fn parse(args: &[String]) -> Option<LaunchRequest> {
 }
 
 /// The small "checking for updates" window.
+#[cfg(desktop)]
 pub fn open_window(app: &AppHandle, request: &LaunchRequest) -> tauri::Result<()> {
     let json = serde_json::to_string(request).unwrap_or_else(|_| "null".into());
     WebviewWindowBuilder::new(app, "launcher", WebviewUrl::App("index.html".into()))
@@ -42,6 +47,7 @@ pub fn open_window(app: &AppHandle, request: &LaunchRequest) -> tauri::Result<()
 
 /// Shows the store, creating its window if only the launcher was open.
 pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(desktop)]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -55,6 +61,7 @@ pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Another `nexora-store.exe` was started while this one runs.
+#[cfg(desktop)]
 pub fn on_second_instance(app: &AppHandle, args: &[String]) {
     let app = app.clone();
     let request = parse(args);

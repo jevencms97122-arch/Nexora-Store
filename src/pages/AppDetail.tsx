@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, FolderOpen, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FolderOpen, HousePlus, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppCard, Shot } from "../components/AppCard";
@@ -10,19 +10,18 @@ import { Row } from "../components/Row";
 import { Button, IconButton } from "../components/ui";
 import { categoryName, KIND_LABEL } from "../lib/categories";
 import { formatBytes, formatDate, PACKAGE_LABEL } from "../lib/format";
-import { fileUrl } from "../lib/native";
+import { fileUrl, isAndroid, THIS_DEVICE } from "../lib/native";
+import { useIsPhone } from "../lib/useMedia";
 import { useNav } from "../state/nav";
 import { useStore } from "../state/store";
 
-const ease = [0.22, 1, 0.36, 1] as const;
-
-function Section({ delay, children, className = "" }: { delay: number; children: ReactNode; className?: string }) {
+function Section({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <motion.section
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 10, transition: { duration: 0.15 } }}
-      transition={{ duration: 0.45, delay, ease }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
       className={className}
     >
       {children}
@@ -32,7 +31,7 @@ function Section({ delay, children, className = "" }: { delay: number; children:
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="px-5 first:pl-0">
+    <div>
       <div className="text-[15px] font-semibold">{value}</div>
       <div className="text-xs text-muted">{label}</div>
     </div>
@@ -40,7 +39,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) {
-  const { apps, installs, provider, uninstall, reveal, deleteApp } = useStore();
+  const { apps, installs, provider, uninstall, reveal, deleteApp, addShortcut } = useStore();
+  const phone = useIsPhone();
   const { closeApp, openForm } = useNav();
   const [confirm, setConfirm] = useState<"delete" | "uninstall" | null>(null);
   const [shot, setShot] = useState<number | null>(null);
@@ -71,11 +71,8 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
   const others = similar.length ? similar : apps.filter((a) => a.id !== app.id && a.kind === app.kind).slice(0, 12);
 
   const infos: [string, string][] = [
-    ["Version", app.version],
-    ["Taille", formatBytes(app.packageSize)],
     ["Format", PACKAGE_LABEL[app.packageType]],
     ["Fichier", app.packageName || "—"],
-    ["Catégorie", categoryName(app.category)],
     ["Ajouté le", formatDate(app.created)],
     ["Mis à jour le", formatDate(app.updated)],
     ["Mises à jour", app.selfUpdate ? "Automatiques (intégrées à l'application)" : "Via le store"],
@@ -92,8 +89,8 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
         transition={{ duration: 0.25 }}
       />
       <motion.div layoutScroll className="relative h-full overflow-y-auto">
-        <div className="mx-auto max-w-5xl px-10 pt-5 pb-20">
-          <Section delay={0}>
+        <div className="mx-auto max-w-5xl px-4 pt-3 pb-20 sm:px-10 sm:pt-5">
+          <Section>
             <button
               onClick={closeApp}
               className="-ml-3 flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
@@ -102,20 +99,13 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
             </button>
           </Section>
 
-          <div className="mt-5 flex items-start gap-8">
-            <AppIcon name={app.name} icon={app.icon} size={136} layoutId={layoutKey} className="shadow-xl shadow-black/10" />
-            <Section delay={0.06} className="min-w-0 flex-1 pt-1">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <h1 className="font-display text-4xl font-semibold tracking-tight">{app.name}</h1>
-                {app.selfUpdate && (
-                  <span className="inline-flex translate-y-[3px] items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
-                    <RefreshCw className="size-3.5" /> Mises à jour automatiques
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-sm font-medium text-accent">{app.developer || "Développeur inconnu"}</p>
+          <div className="mt-4 flex flex-col items-start gap-5 sm:mt-5 sm:flex-row sm:gap-8">
+            <AppIcon name={app.name} icon={app.icon} size={phone ? 96 : 136} layoutId={layoutKey} className="shadow-xl shadow-black/10" />
+            <Section className="min-w-0 flex-1 pt-1">
+              <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{app.name}</h1>
+              {app.developer && <p className="mt-1 text-sm font-medium text-accent">{app.developer}</p>}
 
-              <div className="mt-5 flex divide-x divide-line">
+              <div className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
                 <Stat label={KIND_LABEL[app.kind]} value={categoryName(app.category)} />
                 <Stat label="Taille" value={formatBytes(app.packageSize)} />
                 <Stat label="Version" value={app.version} />
@@ -129,9 +119,17 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
                     <Button variant="secondary" size="lg" onClick={() => setConfirm("uninstall")}>
                       Désinstaller
                     </Button>
-                    <IconButton label="Afficher dans l'explorateur" onClick={() => reveal(app)} className="size-12">
-                      <FolderOpen className="size-5" />
-                    </IconButton>
+                    {isAndroid ? (
+                      addShortcut && (
+                        <IconButton label="Raccourci sur l'écran d'accueil" onClick={() => addShortcut(app)} className="size-12">
+                          <HousePlus className="size-5" />
+                        </IconButton>
+                      )
+                    ) : (
+                      <IconButton label="Afficher dans l'explorateur" onClick={() => reveal(app)} className="size-12">
+                        <FolderOpen className="size-5" />
+                      </IconButton>
+                    )}
                   </>
                 )}
                 {provider.canEdit && (
@@ -149,13 +147,16 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
           </div>
 
           {app.screenshots.length > 0 && (
-            <Section delay={0.12} className="mt-10">
-              <div className="no-scrollbar -mx-10 flex snap-x gap-4 overflow-x-auto px-10 pb-2" style={{ scrollPaddingInline: 40 }}>
+            <Section className="mt-10">
+              <div
+                className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-10 sm:gap-4 sm:px-10"
+                style={{ scrollPaddingInline: phone ? 16 : 40 }}
+              >
                 {app.screenshots.map((s, i) => (
                   <button
                     key={s}
                     onClick={() => setShot(i)}
-                    className="group h-[260px] shrink-0 snap-start overflow-hidden rounded-2xl bg-surface-2"
+                    className="group h-[180px] shrink-0 snap-start overflow-hidden rounded-2xl bg-surface-2 sm:h-[260px]"
                     style={{ aspectRatio: "16 / 9" }}
                   >
                     <Shot src={s} name={app.name} className="transition-transform duration-500 group-hover:scale-[1.03]" />
@@ -165,7 +166,7 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
             </Section>
           )}
 
-          <Section delay={0.18} className="mt-10 grid grid-cols-[1fr_300px] gap-10">
+          <Section className="mt-8 grid gap-8 sm:mt-10 sm:grid-cols-[1fr_300px] sm:gap-10">
             <div>
               <h2 className="mb-3 font-display text-lg font-semibold">À propos</h2>
               <p className="selectable text-[15px] leading-relaxed whitespace-pre-line text-fg/85">
@@ -174,9 +175,9 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
             </div>
             <div>
               <h2 className="mb-3 font-display text-lg font-semibold">Informations</h2>
-              <dl className="divide-y divide-line rounded-2xl bg-surface px-4">
+              <dl>
                 {infos.map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-4 py-2.5 text-[13px]">
+                  <div key={k} className="flex justify-between gap-4 py-1.5 text-[13px]">
                     <dt className="text-muted">{k}</dt>
                     <dd className="selectable truncate text-right font-medium" title={v}>
                       {v}
@@ -188,10 +189,10 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
           </Section>
 
           {others.length > 0 && (
-            <Section delay={0.24} className="-mx-10 mt-12">
-              <Row title={similar.length ? "Dans la même catégorie" : "Tu aimeras peut-être"} gutter={40}>
-                {others.map((a, i) => (
-                  <AppCard key={a.id} app={a} variant="banner" scope={`similar-${app.id}`} index={i} />
+            <Section className="-mx-4 mt-12 sm:-mx-10">
+              <Row title={similar.length ? "Dans la même catégorie" : app.kind === "game" ? "Autres jeux" : "Autres applications"} gutter={40}>
+                {others.map((a) => (
+                  <AppCard key={a.id} app={a} variant="banner" scope={`similar-${app.id}`} />
                 ))}
               </Row>
             </Section>
@@ -206,7 +207,7 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
         title="Désinstaller ?"
         message={
           <>
-            <strong className="text-fg">{app.name}</strong> sera retiré de ce PC. Il reste disponible dans le store.
+            <strong className="text-fg">{app.name}</strong> sera retiré de {THIS_DEVICE}. Il reste disponible dans le store.
           </>
         }
         confirmLabel="Désinstaller"
@@ -218,8 +219,8 @@ export function AppDetail({ id, layoutKey }: { id: string; layoutKey: string }) 
         title="Supprimer du store ?"
         message={
           <>
-            <strong className="text-fg">{app.name}</strong>, ses images, son fichier et son installation éventuelle seront
-            définitivement supprimés de ce PC. Cette action est irréversible.
+            <strong className="text-fg">{app.name}</strong>, ses images et son fichier seront supprimés du store, pour tout le
+            monde. Les fichiers que Nexora a installés sur ce PC seront aussi effacés. Cette action est irréversible.
           </>
         }
         confirmLabel="Supprimer"

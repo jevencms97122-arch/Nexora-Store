@@ -10,6 +10,12 @@ import type { Progress, ProgressFn } from "./types";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Running as the Android app (phones and tablets). */
+export const isAndroid = inTauri && /android/i.test(navigator.userAgent);
+
+/** "ce PC" or "ce téléphone", for messages. */
+export const THIS_DEVICE = isAndroid ? "ce téléphone" : "ce PC";
+
 let baseDir = "";
 
 export async function initNative() {
@@ -20,7 +26,7 @@ export async function initNative() {
 export function fileUrl(rel: string): string {
   if (!rel) return "";
   if (/^(data:|https?:|blob:)/.test(rel) || !inTauri) return rel;
-  return convertFileSrc(`${baseDir}\\${rel.replace(/\//g, "\\")}`);
+  return convertFileSrc(isAndroid ? `${baseDir}/${rel}` : `${baseDir}\\${rel.replace(/\//g, "\\")}`);
 }
 
 export interface FileInfo {
@@ -75,6 +81,25 @@ export const native = {
   deleteAppFiles: (appId: string) => invoke<void>("delete_app_files", { appId }),
 };
 
+export interface PackageState {
+  versionName: string;
+  versionCode: number;
+}
+
+/** Android only: APKs are installed and opened through the system. */
+export const android = {
+  /** `path` is data-dir-relative, as `downloadPackage` returns it. */
+  installApk: (path: string) => invoke<{ packageName: string; versionName: string }>("android_install_apk", { path }),
+  packages: (names: string[]) => invoke<Record<string, PackageState>>("android_packages", { names }),
+  launch: (packageName: string) => invoke<void>("android_launch", { packageName }),
+  /** False when the user refused. */
+  uninstall: (packageName: string) => invoke<boolean>("android_uninstall", { packageName }),
+  pinShortcut: (appId: string, packageName: string, label: string) =>
+    invoke<void>("android_pin_shortcut", { appId, packageName, label }),
+  takeLaunchRequest: () => invoke<string | null>("android_take_launch_request"),
+  moveToBack: () => invoke<void>("android_move_to_back"),
+};
+
 // ---------------------------------------------------------------------------
 // File pickers
 // ---------------------------------------------------------------------------
@@ -86,6 +111,17 @@ export async function pickPackage(): Promise<string | null> {
     directory: false,
     title: "Choisir l'application",
     filters: [{ name: "Applications et jeux", extensions: PACKAGE_EXTENSIONS }],
+  });
+  return typeof res === "string" ? res : null;
+}
+
+export async function pickApk(): Promise<string | null> {
+  if (!inTauri) return null;
+  const res = await open({
+    multiple: false,
+    directory: false,
+    title: "Choisir l'application Android",
+    filters: [{ name: "Application Android", extensions: ["apk"] }],
   });
   return typeof res === "string" ? res : null;
 }

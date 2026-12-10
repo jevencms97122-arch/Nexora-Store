@@ -11,7 +11,7 @@ interface Props {
   className?: string;
 }
 
-/** Rounded app icon, or a gradient letter avatar when the app has none. */
+/** Rounded app icon, or a flat letter avatar when the app has none. */
 export function AppIcon({ name, icon, size = 64, layoutId, className = "" }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
@@ -44,7 +44,7 @@ export function AppIcon({ name, icon, size = 64, layoutId, className = "" }: Pro
         <div
           className="grid h-full w-full place-items-center font-display font-semibold text-white"
           style={{
-            background: `linear-gradient(135deg, hsl(${hue} 80% 63%), hsl(${(hue + 40) % 360} 72% 45%))`,
+            background: `hsl(${hue} 45% 42%)`,
             fontSize: size * 0.42,
           }}
         >

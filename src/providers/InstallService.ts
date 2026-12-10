@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import { native, pickInstalledExe } from "../lib/native";
+import { android, native, pickInstalledExe } from "../lib/native";
 import type { InstallRecord, ProgressFn, StoreApp } from "../lib/types";
 import type { InstallService } from "./StoreProvider";
 
@@ -103,6 +103,91 @@ export class LocalInstallService implements InstallService {
 
   reveal(record: InstallRecord) {
     return native.reveal(record.launchPath || record.dir);
+  }
+}
+
+const saveRecord = async (r: InstallRecord) =>
+  (await db()).execute(
+    "INSERT OR REPLACE INTO installs (app_id, version, dir, launch_path, installed_at) VALUES ($1, $2, $3, $4, $5)",
+    [r.appId, r.version, r.dir, r.launchPath, r.installedAt],
+  );
+
+/**
+ * Android: APKs are installed by the system. The local database remembers which package each
+ * app of the catalog is and which version the store put there; `launchPath` is the package name.
+ */
+export class AndroidInstallService implements InstallService {
+  /** Apps removed from the phone outside the store are forgotten. */
+  async list() {
+    const records = await new LocalInstallService().list();
+    if (!records.length) return records;
+    const present = await android.packages(records.map((r) => r.launchPath));
+    const gone = records.filter((r) => !present[r.launchPath]);
+    for (const r of gone) await (await db()).execute("DELETE FROM installs WHERE app_id = $1", [r.appId]);
+    return records.filter((r) => present[r.launchPath]);
+  }
+
+  async install(app: StoreApp, onProgress: ProgressFn) {
+    if (!app.packagePath) throw new Error("Cette application n'existe pas encore sur Android");
+    // Download takes most of the bar; the system installs in a few seconds.
+    const file = await native.downloadPackage(app.id, app.packagePath, app.packageName || `${app.id}.apk`, ({ done, total }) =>
+      onProgress(total ? { done: (done / total) * 90, total: 100 } : { done: 0, total: 0 }),
+    );
+    let installed;
+    try {
+      onProgress({ done: 0, total: 0 });
+      installed = await android.installApk(file.path);
+    } finally {
+      await native.removeFiles([file.path]).catch(() => {});
+    }
+    const record: InstallRecord = {
+      appId: app.id,
+      version: app.version,
+      dir: "",
+      launchPath: installed.packageName,
+      installedAt: new Date().toISOString(),
+    };
+    await saveRecord(record);
+    return record;
+  }
+
+  /** Apps of the catalog already on the phone, found by their Android package name. */
+  async detect(apps: StoreApp[]) {
+    const known = apps.filter((a) => a.android.appId);
+    if (!known.length) return [];
+    const present = await android.packages(known.map((a) => a.android.appId));
+    const now = new Date().toISOString();
+    const found: InstallRecord[] = [];
+    for (const app of known) {
+      const state = present[app.android.appId];
+      if (!state) continue;
+      // Installed elsewhere: its own version name tells whether it is behind the catalog.
+      const record: InstallRecord = {
+        appId: app.id,
+        version: state.versionName || app.version,
+        dir: "",
+        launchPath: app.android.appId,
+        installedAt: now,
+      };
+      await saveRecord(record);
+      found.push(record);
+    }
+    return found;
+  }
+
+  launch(record: InstallRecord) {
+    return android.launch(record.launchPath);
+  }
+
+  async uninstall(app: StoreApp, record: InstallRecord) {
+    if (!(await android.uninstall(record.launchPath))) throw new Error(`La désinstallation de ${app.name} a été annulée`);
+    await (await db()).execute("DELETE FROM installs WHERE app_id = $1", [app.id]);
+  }
+
+  async reveal() {}
+
+  addShortcut(app: StoreApp, record: InstallRecord) {
+    return android.pinShortcut(app.id, record.launchPath, app.name);
   }
 }
 

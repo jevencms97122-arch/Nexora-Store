@@ -10,6 +10,7 @@ import { categoryName } from "../lib/categories";
 import { formatBytes, formatDate, isNewerVersion } from "../lib/format";
 import type { StoreApp } from "../lib/types";
 import { useNav } from "../state/nav";
+import { isAndroid, THIS_DEVICE } from "../lib/native";
 import { useStore } from "../state/store";
 
 export function Library() {
@@ -38,7 +39,7 @@ export function Library() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-8 pt-8 pb-16">
+    <div className="mx-auto max-w-5xl px-4 pt-5 pb-16 sm:px-8 sm:pt-8">
       <div className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">Bibliothèque</h1>
@@ -66,8 +67,15 @@ export function Library() {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 10) * 0.04 } }}
                 exit={{ opacity: 0, x: -24, transition: { duration: 0.2 } }}
+                role="button"
+                tabIndex={0}
                 onClick={() => openApp(app.id, key)}
-                className="group flex cursor-pointer items-center gap-4 rounded-2xl border border-transparent bg-surface p-3 pr-4 transition-colors hover:border-line"
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                  e.preventDefault();
+                  openApp(app.id, key);
+                }}
+                className="group flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent bg-surface p-3 transition-colors hover:border-line sm:gap-4 sm:pr-4"
               >
                 {detail?.key === key ? (
                   <IconPlaceholder size={56} />
@@ -84,15 +92,17 @@ export function Library() {
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                   {record && (
                     <>
-                      <IconButton label="Afficher dans l'explorateur" onClick={() => reveal(app)}>
-                        <FolderOpen className="size-[18px]" />
-                      </IconButton>
+                      {!isAndroid && (
+                        <IconButton label="Afficher dans l'explorateur" onClick={() => reveal(app)}>
+                          <FolderOpen className="size-[18px]" />
+                        </IconButton>
+                      )}
                       <IconButton label="Désinstaller" onClick={() => setToRemove(app)} className="hover:!text-red-500">
                         <Trash2 className="size-[18px]" />
                       </IconButton>
                     </>
                   )}
-                  <InstallButton app={app} size="sm" className="ml-2" />
+                  <InstallButton app={app} size="sm" className="ml-1 sm:ml-2" />
                 </div>
               </motion.div>
             );
@@ -105,7 +115,7 @@ export function Library() {
         title="Désinstaller ?"
         message={
           <>
-            <strong className="text-fg">{toRemove?.name}</strong> sera retiré de ce PC. Il reste disponible dans le store et
+            <strong className="text-fg">{toRemove?.name}</strong> sera retiré de {THIS_DEVICE}. Il reste disponible dans le store et
             tu pourras le réinstaller à tout moment.
           </>
         }

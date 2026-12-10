@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../components/AppIcon";
 import { cachedApp } from "../lib/launchCache";
 import { isNewerVersion } from "../lib/format";
-import { native } from "../lib/native";
-import { LocalInstallService } from "../providers/InstallService";
+import { android, isAndroid, native } from "../lib/native";
+import { AndroidInstallService, LocalInstallService } from "../providers/InstallService";
 import { PocketBaseProvider } from "../providers/PocketBaseProvider";
 
 export interface LaunchTarget {
@@ -27,8 +27,12 @@ type Phase =
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const fileStem = (p: string) => p.split(/[\\/]/).pop()?.replace(/\.exe$/i, "") || "Application";
 
-/** Small window shown when an app is started from the desktop while the store is closed. */
-export function Launcher({ target }: { target: LaunchTarget }) {
+/**
+ * Small window shown when an app is started from the desktop while the store is closed.
+ * On Android, the screen shown when an app is opened from its Nexora Store home screen icon;
+ * `onDone` then hides it (on Windows the window closes).
+ */
+export function Launcher({ target, onDone }: { target: LaunchTarget; onDone?: () => void }) {
   const cached = cachedApp(target.appId);
   const [name, setName] = useState(cached?.name ?? fileStem(target.path));
   const [icon, setIcon] = useState(cached?.icon ?? "");
@@ -36,28 +40,39 @@ export function Launcher({ target }: { target: LaunchTarget }) {
   const launchPath = useRef(target.path);
   const started = useRef(false);
 
+  const close = useCallback(() => (onDone ? onDone() : void getCurrentWindow().close()), [onDone]);
+
   const start = useCallback(async () => {
     setPhase({ kind: "starting" });
     try {
-      await native.launch(launchPath.current);
-      await getCurrentWindow().close();
+      await (isAndroid ? android.launch(launchPath.current) : native.launch(launchPath.current));
+      close();
     } catch (e) {
       setPhase({ kind: "failed", title: "Lancement impossible", detail: message(e), canLaunch: false });
     }
-  }, []);
+  }, [close]);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
 
     void (async () => {
-      const installer = new LocalInstallService();
+      const installer = isAndroid ? new AndroidInstallService() : new LocalInstallService();
       const record = (await installer.list().catch(() => [])).find((r) => r.appId === target.appId);
       if (record?.launchPath) launchPath.current = record.launchPath;
+      if (!record && isAndroid) {
+        setPhase({
+          kind: "failed",
+          title: "Application introuvable",
+          detail: "Elle n'est plus installée sur ce téléphone. Installe-la depuis Nexora Store.",
+          canLaunch: false,
+        });
+        return;
+      }
       if (!record) return start();
 
       // Already running: it can't be replaced, and the user just wants its window.
-      if (await native.appInUse(launchPath.current).catch(() => false)) return start();
+      if (!isAndroid && (await native.appInUse(launchPath.current).catch(() => false))) return start();
 
       let app;
       try {
@@ -81,7 +96,7 @@ export function Launcher({ target }: { target: LaunchTarget }) {
         );
         launchPath.current = updated.launchPath;
         // The installer may have recreated the desktop shortcut.
-        await native.syncShortcuts([{ id: app.id, path: updated.launchPath }], false).catch(() => {});
+        if (!isAndroid) await native.syncShortcuts([{ id: app.id, path: updated.launchPath }], false).catch(() => {});
         await start();
       } catch (e) {
         setPhase({ kind: "failed", title: "La mise à jour a échoué", detail: message(e), canLaunch: true });
@@ -144,7 +159,7 @@ export function Launcher({ target }: { target: LaunchTarget }) {
             Impossible de vérifier s'il y a une nouvelle mise à jour. Lancement dans {phase.seconds} s.
           </p>
           <div className="mt-3 flex justify-end gap-2">
-            <LauncherButton onClick={() => void getCurrentWindow().close()}>Annuler</LauncherButton>
+            <LauncherButton onClick={close}>Annuler</LauncherButton>
             <LauncherButton primary onClick={() => void start()}>Lancer maintenant</LauncherButton>
           </div>
         </div>
@@ -154,11 +169,38 @@ export function Launcher({ target }: { target: LaunchTarget }) {
         <div>
           <p className="line-clamp-2 text-sm text-muted">{phase.detail}</p>
           <div className="mt-3 flex justify-end gap-2">
-            <LauncherButton onClick={() => void getCurrentWindow().close()}>Fermer</LauncherButton>
+            <LauncherButton onClick={close}>Fermer</LauncherButton>
             {phase.canLaunch && <LauncherButton primary onClick={() => void start()}>Lancer quand même</LauncherButton>}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Android: shows the launcher when the store is opened from one of its home screen icons. */
+export function AndroidLaunchScreen() {
+  const [appId, setAppId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const take = () => {
+      if (document.visibilityState !== "visible") return;
+      android
+        .takeLaunchRequest()
+        .then((id) => id && setAppId(id))
+        .catch(() => {});
+    };
+    take();
+    document.addEventListener("visibilitychange", take);
+    return () => document.removeEventListener("visibilitychange", take);
+  }, []);
+
+  if (!appId) return null;
+  return (
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-bg p-5">
+      <div className="h-60 w-full max-w-md overflow-hidden rounded-3xl">
+        <Launcher key={appId} target={{ appId, path: "" }} onDone={() => setAppId(null)} />
+      </div>
     </div>
   );
 }

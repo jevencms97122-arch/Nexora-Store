@@ -17,11 +17,12 @@ export const PACKAGE_LABEL: Record<PackageType, string> = {
   zip: "Portable (ZIP)",
   exe: "Exécutable (EXE)",
   msi: "Installeur (MSI)",
+  apk: "Android (APK)",
 };
 
 export function packageTypeOf(fileName: string): PackageType | null {
   const ext = fileName.split(".").pop()?.toLowerCase();
-  return ext === "zip" || ext === "exe" || ext === "msi" ? ext : null;
+  return ext === "zip" || ext === "exe" || ext === "msi" || ext === "apk" ? ext : null;
 }
 
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico"];
@@ -29,6 +30,7 @@ export const PACKAGE_EXTENSIONS = ["exe", "msi", "zip"];
 
 export const isImagePath = (p: string) => IMAGE_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
 export const isPackagePath = (p: string) => PACKAGE_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? "");
+export const isApkPath = (p: string) => p.split(".").pop()?.toLowerCase() === "apk";
 
 /** PocketBase-style 15 character id. */
 export function newId(): string {

@@ -49,7 +49,7 @@ export function InstallButton({ app, size = "md", className = "" }: Props) {
         else void install(app);
       }}
       transition={{ type: "spring", stiffness: 500, damping: 40 }}
-      className={`relative isolate inline-flex items-center justify-center overflow-hidden rounded-full font-semibold transition-colors active:scale-[0.97] ${
+      className={`relative isolate inline-flex items-center justify-center overflow-hidden rounded-full font-semibold transition-colors active:scale-[0.96] ${
         installing ? "bg-accent-soft text-accent" : "bg-accent text-accent-fg hover:bg-accent-hover"
       } ${SIZES[size]} ${className}`}
     >

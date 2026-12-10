@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { categoryName } from "../lib/categories";
@@ -10,7 +9,7 @@ import { useStore } from "../state/store";
 import { AppIcon, IconPlaceholder } from "./AppIcon";
 import { InstallButton } from "./InstallButton";
 
-/** Screenshot with a fade-in, or a soft gradient when there is none. */
+/** Screenshot with a fade-in, or a flat colour when there is none. */
 export function Shot({ src, name, className = "" }: { src?: string; name: string; className?: string }) {
   const [loaded, setLoaded] = useState(false);
   const url = src ? fileUrl(src) : "";
@@ -19,7 +18,7 @@ export function Shot({ src, name, className = "" }: { src?: string; name: string
     <div
       className={`h-full w-full ${className}`}
       style={{
-        background: `linear-gradient(135deg, hsl(${hue} 60% 55% / .9), hsl(${(hue + 50) % 360} 55% 30% / .95))`,
+        background: `hsl(${hue} 35% 34%)`,
       }}
     >
       {url && (
@@ -40,13 +39,12 @@ interface Props {
   variant: "tile" | "banner" | "list";
   /** Makes layoutIds unique when the same app appears in several places. */
   scope: string;
-  index?: number;
   fluid?: boolean;
 }
 
 const ICON_SIZE = { tile: 112, banner: 44, list: 60 };
 
-export function AppCard({ app, variant, scope, index = 0, fluid = false }: Props) {
+export function AppCard({ app, variant, scope, fluid = false }: Props) {
   const { detail, openApp } = useNav();
   const { installs } = useStore();
   const key = `${scope}:${app.id}`;
@@ -97,27 +95,24 @@ export function AppCard({ app, variant, scope, index = 0, fluid = false }: Props
       setHovering(true);
     },
     onMouseLeave: () => setHovering(false),
-    initial: { opacity: 0, y: 14 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.35, delay: Math.min(index, 10) * 0.035, ease: [0.22, 1, 0.36, 1] as const },
   };
 
   if (variant === "tile") {
     return (
-      <motion.div {...common} className={`group shrink-0 snap-start outline-none ${fluid ? "w-full" : "w-[132px]"}`}>
-        <div className="w-fit rounded-[26px] transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/10 group-focus-visible:ring-2 group-focus-visible:ring-accent">
+      <div {...common} className={`group shrink-0 snap-start outline-none ${fluid ? "w-full" : "w-[132px]"}`}>
+        <div className="w-fit rounded-[26px] transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent">
           {icon}
         </div>
         <div className="mt-2.5 line-clamp-2 text-[13px] leading-snug font-medium">{app.name}</div>
         {meta}
-      </motion.div>
+      </div>
     );
   }
 
   if (variant === "banner") {
     return (
-      <motion.div {...common} className={`group shrink-0 snap-start outline-none ${fluid ? "w-full" : "w-[300px]"}`}>
-        <div className="aspect-video overflow-hidden rounded-2xl bg-surface-2 ring-accent transition-shadow duration-300 group-hover:shadow-xl group-hover:shadow-black/15 group-focus-visible:ring-2">
+      <div {...common} className={`group shrink-0 snap-start outline-none ${fluid ? "w-full" : "w-[300px]"}`}>
+        <div className="aspect-video overflow-hidden rounded-2xl bg-surface-2 ring-accent transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2">
           <div className="relative h-full w-full overflow-hidden">
             <div
               className={`absolute inset-0 transition-[opacity,transform] duration-500 ease-out ${
@@ -160,22 +155,22 @@ export function AppCard({ app, variant, scope, index = 0, fluid = false }: Props
             {meta}
           </div>
         </div>
-      </motion.div>
+      </div>
     );
   }
 
   return (
-    <motion.div
+    <div
       {...common}
       className="group flex items-center gap-4 rounded-2xl p-3 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent"
     >
       {icon}
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{app.name}</div>
-        <div className="truncate text-[13px] text-muted">{app.developer || "Développeur inconnu"}</div>
+        {app.developer && <div className="truncate text-[13px] text-muted">{app.developer}</div>}
         {meta}
       </div>
       <InstallButton app={app} size="sm" />
-    </motion.div>
+    </div>
   );
 }

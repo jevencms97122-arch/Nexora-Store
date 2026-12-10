@@ -1,24 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window (Windows and Android)",
   "windows": [
     "main",
     "launcher"
   ],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize",
-    "core:window:allow-minimize",
-    "core:window:allow-toggle-maximize",
-    "core:window:allow-close",
-    "core:window:allow-is-maximized",
     "opener:default",
     "dialog:default",
     "sql:default",
-    "sql:allow-execute",
-    "updater:default",
-    "process:allow-restart"
+    "sql:allow-execute"
   ]
 }

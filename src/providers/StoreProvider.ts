@@ -17,7 +17,7 @@ export interface StoreProvider {
   deleteApp(app: StoreApp): Promise<void>;
 }
 
-/** Installs on this PC. Always local, whatever the catalog source is. */
+/** Installs on this device. Always local, whatever the catalog source is. */
 export interface InstallService {
   list(): Promise<InstallRecord[]>;
   /** With `unattended`, updates without the installer's wizard when it allows it. */
@@ -28,4 +28,6 @@ export interface InstallService {
   reveal(record: InstallRecord): Promise<void>;
   /** Records for apps already present on this PC (installed outside the store, or earlier). */
   detect?(apps: StoreApp[]): Promise<InstallRecord[]>;
+  /** Android: home screen icon that opens the app through the store, after an update check. */
+  addShortcut?(app: StoreApp, record: InstallRecord): Promise<void>;
 }

@@ -112,6 +112,7 @@ fn mime_for(path: &std::path::Path) -> &'static str {
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
         "zip" => "application/zip",
+        "apk" => "application/vnd.android.package-archive",
         _ => "application/octet-stream",
     }
 }
@@ -129,7 +130,7 @@ pub async fn download_package(
     let base = data_dir(&app)?;
     let ext = {
         let e = ext_of(std::path::Path::new(&file_name));
-        if ["exe", "msi", "zip"].contains(&e.as_str()) { e } else { "exe".to_string() }
+        if ["exe", "msi", "zip", "apk"].contains(&e.as_str()) { e } else { "exe".to_string() }
     };
     let dir = base.join("library").join(&id);
     tokio::fs::create_dir_all(&dir).await.map_err(e2s)?;

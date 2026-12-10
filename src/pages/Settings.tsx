@@ -1,8 +1,8 @@
-import { Check, Cloud, FolderOpen, Monitor, Moon, Palette, Sun } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Check, FolderOpen, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { Modal } from "../components/Modal";
 import { Button, Segmented } from "../components/ui";
-import { inTauri, native } from "../lib/native";
+import { inTauri, isAndroid, native, THIS_DEVICE } from "../lib/native";
 import { useNav } from "../state/nav";
 import { useStore } from "../state/store";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, useAccent, type ThemeChoice } from "../state/theme";
@@ -18,12 +18,12 @@ function AdminLogin() {
 
   if (provider.canEdit) {
     return (
-      <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface-2 px-4 py-3">
+      <div className="flex items-center justify-between gap-4">
         <div className="text-sm">
           <span className="font-medium">Administrateur connecté.</span>{" "}
           <span className="text-muted">Tu peux ajouter, modifier et supprimer des apps.</span>
         </div>
-        <Button variant="secondary" size="sm" className="bg-surface" onClick={logout}>
+        <Button variant="secondary" size="sm" onClick={logout}>
           Se déconnecter
         </Button>
       </div>
@@ -45,7 +45,7 @@ function AdminLogin() {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4">
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
       <div className="text-sm font-medium">Connexion administrateur</div>
       <div className="text-xs text-muted">Nécessaire pour publier des apps. Les autres personnes peuvent seulement les installer.</div>
       <input
@@ -53,6 +53,7 @@ function AdminLogin() {
         onChange={(e) => setEmail(e.target.value)}
         type="email"
         autoComplete="username"
+        aria-label="E-mail"
         placeholder="E-mail"
         className="input"
       />
@@ -61,6 +62,7 @@ function AdminLogin() {
         onChange={(e) => setPassword(e.target.value)}
         type="password"
         autoComplete="current-password"
+        aria-label="Mot de passe"
         placeholder="Mot de passe"
         className="input"
       />
@@ -71,43 +73,9 @@ function AdminLogin() {
   );
 }
 
-function SourceCard({
-  icon,
-  title,
-  text,
-  active,
-  badge,
-}: {
-  icon: ReactNode;
-  title: string;
-  text: string;
-  active?: boolean;
-  badge?: string;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-3.5 rounded-2xl border p-4 transition-colors ${
-        active ? "border-accent bg-accent-soft" : "border-line opacity-60"
-      }`}
-    >
-      <div className={`grid size-10 shrink-0 place-items-center rounded-xl ${active ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted"}`}>
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          {title}
-          {badge && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-muted uppercase">{badge}</span>}
-        </div>
-        <div className="text-xs text-muted">{text}</div>
-      </div>
-      {active && <Check className="size-5 shrink-0 text-accent" />}
-    </div>
-  );
-}
-
 export function SettingsModal({ theme, setTheme }: { theme: ThemeChoice; setTheme(t: ThemeChoice): void }) {
   const { settingsOpen, setSettingsOpen } = useNav();
-  const { provider, apps, installs } = useStore();
+  const { provider, installs } = useStore();
   const toast = useToast();
   const updater = useUpdater();
   const [accent, setAccent] = useAccent();
@@ -173,28 +141,24 @@ export function SettingsModal({ theme, setTheme }: { theme: ThemeChoice; setThem
         <section>
           <h3 className="mb-2.5 text-[13px] font-medium text-muted">Serveur du catalogue</h3>
           <div className="flex flex-col gap-3">
-            <SourceCard
-              icon={<Cloud className="size-5" />}
-              title={provider.label}
-              text={provider.url}
-              active
-            />
-            <AdminLogin />
+            <div className="text-sm">
+              <div className="font-medium">{provider.label}</div>
+              <div className="selectable text-xs text-muted">{provider.url}</div>
+            </div>
+            {!isAndroid && <AdminLogin />}
           </div>
         </section>
 
         <section>
           <h3 className="mb-2.5 text-[13px] font-medium text-muted">Stockage</h3>
-          <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface-2 px-4 py-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="text-sm">
-              <span className="font-medium">{apps.length}</span> dans le store ·{" "}
-              <span className="font-medium">{installedCount}</span> installé{installedCount > 1 ? "s" : ""}
+              {installedCount} installé{installedCount > 1 ? "s" : ""} sur {THIS_DEVICE}
             </div>
-            {inTauri && (
+            {inTauri && !isAndroid && (
               <Button
                 variant="secondary"
                 size="sm"
-                className="bg-surface"
                 onClick={() => native.reveal("").catch((e) => toast(String(e), "error"))}
               >
                 <FolderOpen className="size-4" /> Ouvrir le dossier
@@ -206,7 +170,7 @@ export function SettingsModal({ theme, setTheme }: { theme: ThemeChoice; setThem
         {inTauri && (
           <section>
             <h3 className="mb-2.5 text-[13px] font-medium text-muted">Mises à jour de Nexora Store</h3>
-            <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface-2 px-4 py-3">
+            <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 text-sm">
                 {updater.status === "checking" && "Recherche de mises à jour…"}
                 {updater.status === "uptodate" && "Nexora Store est à jour."}
@@ -218,20 +182,22 @@ export function SettingsModal({ theme, setTheme }: { theme: ThemeChoice; setThem
                 )}
                 {updater.status === "downloading" &&
                   (updater.progress < 0 ? "Téléchargement…" : `Téléchargement… ${Math.round(updater.progress * 100)} %`)}
+                {updater.status === "installing" && "Installation… Nexora Store va se fermer, rouvre-le ensuite."}
                 {updater.status === "error" && (
-                  <span className="text-red-500">Impossible de vérifier les mises à jour (GitHub injoignable ?)</span>
+                  <span className="text-red-500">
+                    {isAndroid && updater.error ? updater.error : "Impossible de vérifier les mises à jour. Vérifie ta connexion."}
+                  </span>
                 )}
               </div>
               {updater.status === "available" ? (
                 <Button size="sm" onClick={() => void updater.install()}>
-                  Mettre à jour et redémarrer
+                  {isAndroid ? "Mettre à jour" : "Mettre à jour et redémarrer"}
                 </Button>
               ) : (
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="bg-surface"
-                  disabled={updater.status === "checking" || updater.status === "downloading"}
+                  disabled={updater.status === "checking" || updater.status === "downloading" || updater.status === "installing"}
                   onClick={() => void updater.check()}
                 >
                   Rechercher

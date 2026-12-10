@@ -49,13 +49,13 @@ export function SearchResults() {
   }
 
   return (
-    <div className="px-6 pt-6 pb-16">
+    <div className="px-2 pt-4 pb-16 sm:px-6 sm:pt-6">
       <p className="mb-3 px-2 text-sm text-muted">
         {results.length} résultat{results.length > 1 ? "s" : ""} pour « <span className="text-fg">{query.trim()}</span> »
       </p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-1">
-        {results.map((a, i) => (
-          <AppCard key={a.id} app={a} variant="list" scope="search" index={i} />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(360px,100%),1fr))] gap-1">
+        {results.map((a) => (
+          <AppCard key={a.id} app={a} variant="list" scope="search" />
         ))}
       </div>
     </div>

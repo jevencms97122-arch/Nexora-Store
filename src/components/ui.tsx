@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-accent-fg hover:bg-accent-hover shadow-sm shadow-accent/20",
+  primary: "bg-accent text-accent-fg hover:bg-accent-hover",
   secondary: "bg-surface-2 text-fg hover:bg-line",
   ghost: "text-fg hover:bg-surface-2",
   danger: "bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-400",
@@ -25,7 +25,7 @@ export function Button({ variant = "primary", size = "md", className = "", ...pr
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-[background-color,transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-[background-color,transform,opacity] duration-150 active:scale-[0.96] disabled:opacity-50 disabled:active:scale-100 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
     />
   );
 }
@@ -41,7 +41,7 @@ export function IconButton({ label, className = "", children, ...props }: IconBu
       {...props}
       title={label}
       aria-label={label}
-      className={`grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg active:scale-95 ${className}`}
+      className={`grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg active:scale-[0.96] ${className}`}
     >
       {children}
     </button>

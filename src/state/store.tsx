@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { rememberApps } from "../lib/launchCache";
-import { inTauri, native } from "../lib/native";
+import { inTauri, isAndroid, native } from "../lib/native";
 import type { AppInput, InstallRecord, ProgressFn, StoreApp } from "../lib/types";
-import { BrowserInstallService, LocalInstallService } from "../providers/InstallService";
+import { AndroidInstallService, BrowserInstallService, LocalInstallService } from "../providers/InstallService";
 import { PocketBaseProvider } from "../providers/PocketBaseProvider";
 import type { InstallService, StoreProvider } from "../providers/StoreProvider";
 import { useToast } from "./toast";
@@ -24,6 +24,8 @@ interface StoreValue {
   launch(app: StoreApp): Promise<void>;
   uninstall(app: StoreApp): Promise<void>;
   reveal(app: StoreApp): Promise<void>;
+  /** Android: icon on the home screen that checks for an update before opening the app. */
+  addShortcut?(app: StoreApp): Promise<void>;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -33,16 +35,27 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function StoreProviderRoot({ children }: { children: ReactNode }) {
   const toast = useToast();
   const services = useRef<{ provider: StoreProvider; installer: InstallService }>(
-    { provider: new PocketBaseProvider(), installer: inTauri ? new LocalInstallService() : new BrowserInstallService() },
+    {
+      provider: new PocketBaseProvider(),
+      installer: isAndroid ? new AndroidInstallService() : inTauri ? new LocalInstallService() : new BrowserInstallService(),
+    },
   ).current;
 
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [apps, setApps] = useState<StoreApp[]>([]);
+  const [allApps, setApps] = useState<StoreApp[]>([]);
   const [installs, setInstalls] = useState<Record<string, InstallRecord>>({});
   const [progress, setProgress] = useState<Record<string, number>>({});
   // Bumped when the administrator signs in or out so `provider.canEdit` is re-read.
   const [session, setSession] = useState(0);
+
+  // Apps without a file for this device (an Android-only game on a PC, a Windows-only app on a
+  // phone) are only shown to the administrator, who may want to edit them.
+  const apps = useMemo(
+    () => allApps.filter((a) => a.packagePath || services.provider.canEdit),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allApps, services, session],
+  );
 
   const refresh = useCallback(async () => {
     const [list, records] = await Promise.all([services.provider.listApps(), services.installer.list()]);
@@ -92,10 +105,24 @@ export function StoreProviderRoot({ children }: { children: ReactNode }) {
   const shortcutEntries = JSON.stringify(
     apps.filter((a) => !a.selfUpdate && installs[a.id]?.launchPath).map((a) => ({ id: a.id, path: installs[a.id].launchPath })),
   );
+  // Android: an app may have been removed from the phone's settings while the store was hidden.
+  useEffect(() => {
+    if (!isAndroid) return;
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      services.installer
+        .list()
+        .then((records) => setInstalls(Object.fromEntries(records.map((r) => [r.appId, r]))))
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [services]);
+
   useEffect(() => {
     if (!inTauri || !ready || error) return;
     rememberApps(apps);
-    native.syncShortcuts(JSON.parse(shortcutEntries), true).catch(() => {});
+    if (!isAndroid) native.syncShortcuts(JSON.parse(shortcutEntries), true).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, error, shortcutEntries]);
 
@@ -179,6 +206,19 @@ export function StoreProviderRoot({ children }: { children: ReactNode }) {
     [installs, services, toast],
   );
 
+  const addShortcut = useCallback(
+    async (app: StoreApp) => {
+      const record = installs[app.id];
+      if (!record || !services.installer.addShortcut) return;
+      try {
+        await services.installer.addShortcut(app, record);
+      } catch (e) {
+        toast(message(e), "error");
+      }
+    },
+    [installs, services, toast],
+  );
+
   const value = useMemo<StoreValue>(
     () => ({
       ready,
@@ -195,8 +235,9 @@ export function StoreProviderRoot({ children }: { children: ReactNode }) {
       launch,
       uninstall,
       reveal,
+      addShortcut: services.installer.addShortcut ? addShortcut : undefined,
     }),
-    [ready, error, services, apps, installs, progress, saveApp, deleteApp, login, logout, session, install, launch, uninstall, reveal],
+    [ready, error, services, apps, installs, progress, saveApp, deleteApp, login, logout, session, install, launch, uninstall, reveal, addShortcut],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

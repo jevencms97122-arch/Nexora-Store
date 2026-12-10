@@ -1,6 +1,6 @@
 import { POCKETBASE_URL } from "../lib/config";
 import { normalizeCategory } from "../lib/categories";
-import { inTauri, native } from "../lib/native";
+import { inTauri, isAndroid, native } from "../lib/native";
 import type { AppInput, PackageType, ProgressFn, StoreApp } from "../lib/types";
 import type { StoreProvider } from "./StoreProvider";
 
@@ -20,6 +20,9 @@ interface PbRecord {
   icon: string;
   screenshots: string[];
   package: string;
+  androidPackage?: string;
+  androidVersion?: string;
+  androidAppId?: string;
   created: string;
   updated: string;
 }
@@ -64,8 +67,11 @@ const fileOf = (url: string) => decodeURIComponent(url.split("?")[0].split("/").
 
 function packageTypeOf(name: string): PackageType {
   const ext = name.split(".").pop()?.toLowerCase();
-  return ext === "msi" || ext === "zip" ? ext : "exe";
+  return ext === "msi" || ext === "zip" || ext === "apk" ? ext : "exe";
 }
+
+/** The file this device installs: the APK on Android, the Windows file elsewhere. */
+const fileForDevice = (r: PbRecord) => (isAndroid ? r.androidPackage ?? "" : r.package);
 
 async function request<T>(path: string, init: RequestInit = {}, token = ""): Promise<T> {
   let res: Response;
@@ -94,8 +100,9 @@ export class PocketBaseProvider implements StoreProvider {
   readonly url = POCKETBASE_URL;
   private token = readToken();
 
+  /** Apps are added from the computer: Android has no file paths to upload from. */
   get canEdit() {
-    return !!this.token && inTauri;
+    return !!this.token && inTauri && !isAndroid;
   }
 
   async restore() {
@@ -136,6 +143,29 @@ export class PocketBaseProvider implements StoreProvider {
   }
 
   private toApp(r: PbRecord, packageSize = 0): StoreApp {
+    const androidFile = r.androidPackage ?? "";
+    const android = {
+      packagePath: this.fileUrl(r, androidFile),
+      packageName: originalName(androidFile),
+      packageSize: isAndroid ? packageSize : 0,
+      version: r.androidVersion || r.version || "1.0",
+      appId: r.androidAppId ?? "",
+    };
+    if (isAndroid) {
+      return {
+        ...this.toWindowsApp(r, 0),
+        version: android.version,
+        packagePath: android.packagePath,
+        packageName: android.packageName,
+        packageSize,
+        packageType: "apk",
+        android,
+      };
+    }
+    return { ...this.toWindowsApp(r, packageSize), android };
+  }
+
+  private toWindowsApp(r: PbRecord, packageSize: number): Omit<StoreApp, "android"> {
     return {
       id: r.id,
       name: r.name,
@@ -152,6 +182,7 @@ export class PocketBaseProvider implements StoreProvider {
       screenshots: (r.screenshots ?? []).map((f) => this.fileUrl(r, f)),
       featured: !!r.featured,
       selfUpdate: !!r.selfUpdate,
+      windowsPackagePath: this.fileUrl(r, r.package),
       created: r.created,
       updated: r.updated,
     };
@@ -163,7 +194,7 @@ export class PocketBaseProvider implements StoreProvider {
       const res = await request<{ items: PbRecord[]; totalPages: number }>(
         `/api/collections/${COLLECTION}/records?perPage=200&page=${page}&sort=-created`,
       );
-      const sizes = await Promise.all(res.items.map((r) => remoteSize(this.fileUrl(r, r.package))));
+      const sizes = await Promise.all(res.items.map((r) => remoteSize(this.fileUrl(r, fileForDevice(r)))));
       out.push(...res.items.map((r, i) => this.toApp(r, sizes[i])));
       if (page >= res.totalPages) return out;
     }
@@ -182,7 +213,9 @@ export class PocketBaseProvider implements StoreProvider {
   async saveApp(input: AppInput, existing: StoreApp | null, onProgress: ProgressFn = () => {}) {
     if (!this.token) throw new Error("Connecte-toi en administrateur dans les paramètres");
     if (!inTauri) throw new Error("L'ajout de fichiers n'est possible que dans l'application Nexora Store");
-    if (!existing && !input.packageSource) throw new Error("Choisis le fichier de l'application (.exe, .msi ou .zip)");
+    if (!existing && !input.packageSource && !input.androidPackageSource) {
+      throw new Error("Choisis le fichier de l'application (.exe, .msi, .zip ou .apk)");
+    }
 
     const fields: [string, string][] = [
       ["name", input.name.trim()],
@@ -193,11 +226,16 @@ export class PocketBaseProvider implements StoreProvider {
       ["version", input.version.trim() || "1.0"],
       ["featured", String(input.featured)],
       ["selfUpdate", String(input.selfUpdate)],
+      ["androidVersion", input.androidVersion.trim()],
+      ["androidAppId", input.androidAppId.trim()],
     ];
     const files: { field: string; path: string }[] = [];
 
     if (input.packageSource) {
       files.push({ field: "package", path: input.packageSource });
+    }
+    if (input.androidPackageSource) {
+      files.push({ field: "androidPackage", path: input.androidPackageSource });
     }
 
     // Icon: a staged file is uploaded, an emptied icon is cleared, a URL is left alone.
@@ -211,7 +249,7 @@ export class PocketBaseProvider implements StoreProvider {
 
     const record = await native.pbSave(POCKETBASE_URL, this.token, existing?.id ?? null, fields, files, onProgress);
     const saved = JSON.parse(record) as PbRecord;
-    return this.toApp(saved, await remoteSize(this.fileUrl(saved, saved.package)));
+    return this.toApp(saved, await remoteSize(this.fileUrl(saved, fileForDevice(saved))));
   }
 
   async deleteApp(app: StoreApp) {

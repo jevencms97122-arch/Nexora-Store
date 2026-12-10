@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { FileArchive, ImagePlus, Loader2, Plus, Upload, X } from "lucide-react";
+import { FileArchive, ImagePlus, Loader2, Plus, Smartphone, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppIcon } from "../components/AppIcon";
 import { Modal, ModalFooter, ModalHeader } from "../components/Modal";
 import { Button, Segmented, Switch } from "../components/ui";
 import { categoriesOf } from "../lib/categories";
-import { formatBytes, isImagePath, isPackagePath, PACKAGE_LABEL, packageTypeOf } from "../lib/format";
-import { dropzoneAt, fileUrl, inTauri, native, onFileDrop, pickImages, pickPackage } from "../lib/native";
+import { formatBytes, isApkPath, isImagePath, isPackagePath, PACKAGE_LABEL, packageTypeOf } from "../lib/format";
+import { dropzoneAt, fileUrl, inTauri, native, onFileDrop, pickApk, pickImages, pickPackage } from "../lib/native";
 import type { AppKind } from "../lib/types";
 import { useNav, type FormState } from "../state/nav";
 import { useStore } from "../state/store";
@@ -68,7 +68,13 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
   const [selfUpdate, setSelfUpdate] = useState(app?.selfUpdate ?? false);
   const [icon, setIcon] = useState(app?.icon ?? "");
   const [shots, setShots] = useState<string[]>(app?.screenshots ?? []);
-  const [pkg, setPkg] = useState<PackageState | null>(app ? { name: app.packageName, size: app.packageSize } : null);
+  const [pkg, setPkg] = useState<PackageState | null>(
+    app?.windowsPackagePath ? { name: app.packageName, size: app.packageSize } : null,
+  );
+  const [apk, setApk] = useState<PackageState | null>(app?.android.packagePath ? { name: app.android.packageName, size: 0 } : null);
+  // Empty: the Android build has the same version as the Windows one.
+  const [androidVersion, setAndroidVersion] = useState(app && app.android.version !== app.version ? app.android.version : "");
+  const [androidAppId, setAndroidAppId] = useState(app?.android.appId ?? "");
   const [errors, setErrors] = useState<{ name?: string; pkg?: string }>({});
   const [dragging, setDragging] = useState(false);
   const [hoverZone, setHoverZone] = useState<string | null>(null);
@@ -85,9 +91,9 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
       let iconTaken = false;
       for (const path of paths) {
         try {
-          if (isPackagePath(path)) {
+          if (isPackagePath(path) || isApkPath(path)) {
             const info = await native.fileInfo(path);
-            setPkg({ source: path, name: info.name, size: info.size });
+            (isApkPath(path) ? setApk : setPkg)({ source: path, name: info.name, size: info.size });
             setErrors((e) => ({ ...e, pkg: undefined }));
             if (!nameRef.current.trim()) {
               nameRef.current = guessName(info.name);
@@ -154,13 +160,17 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
     const path = await pickPackage();
     if (path) void addFiles([path], "package");
   };
+  const chooseApk = async () => {
+    const path = await pickApk();
+    if (path) void addFiles([path], "apk");
+  };
   const chooseIcon = async () => void addFiles(await pickImages(false), "icon");
   const chooseShots = async () => void addFiles(await pickImages(true), "shots");
 
   const submit = async () => {
     const errs: typeof errors = {};
     if (!name.trim()) errs.name = "Donne un nom à l'application";
-    if (!pkg && inTauri) errs.pkg = "Ajoute le fichier .exe, .msi ou .zip";
+    if (!pkg && !apk && inTauri) errs.pkg = "Ajoute le fichier Windows (.exe, .msi, .zip) ou Android (.apk)";
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -168,7 +178,22 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
     setProgress(0);
     try {
       const saved = await saveApp(
-        { name, developer, description, kind, category, version, featured, selfUpdate, icon, screenshots: shots, packageSource: pkg?.source },
+        {
+          name,
+          developer,
+          description,
+          kind,
+          category,
+          version,
+          featured,
+          selfUpdate,
+          icon,
+          screenshots: shots,
+          packageSource: pkg?.source,
+          androidPackageSource: apk?.source,
+          androidVersion,
+          androidAppId,
+        },
         app,
         ({ done, total }) => setProgress(total ? done / total : 1),
       );
@@ -195,14 +220,14 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
     }`;
 
   const pkgType = pkg ? packageTypeOf(pkg.name) : null;
-  const importing = saving && !!pkg?.source;
+  const importing = saving && (!!pkg?.source || !!apk?.source);
 
   return (
     <>
       <ModalHeader title={app ? "Modifier l'application" : "Ajouter au store"} onClose={onClose} disabled={saving} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-7 pt-3 pb-6">
-        <div className="grid grid-cols-[220px_1fr] gap-8">
+        <div className="grid gap-8 sm:grid-cols-[220px_1fr]">
           {/* Left column: icon + package */}
           <div className="flex flex-col gap-5">
             <Field label="Icône">
@@ -252,7 +277,7 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
               </button>
             </Field>
 
-            <Field label="Fichier de l'application" error={errors.pkg}>
+            <Field label="Fichier Windows" error={errors.pkg}>
               <button
                 type="button"
                 data-dropzone="package"
@@ -292,6 +317,60 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
                 Le zip sera extrait à l'installation et Nexora lancera l'exécutable principal.
               </p>
             )}
+
+            <Field label="Fichier Android">
+              <button
+                type="button"
+                data-dropzone="apk"
+                onClick={chooseApk}
+                disabled={saving}
+                className={`flex w-full items-center gap-3 rounded-2xl border-2 border-dashed p-3.5 text-left ${zone("apk")}`}
+              >
+                <div
+                  className={`grid size-11 shrink-0 place-items-center rounded-xl ${apk ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted"}`}
+                >
+                  <Smartphone className="size-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  {apk ? (
+                    <>
+                      <div className="truncate text-[13px] font-medium" title={apk.name}>
+                        {apk.name}
+                      </div>
+                      <div className="text-xs text-muted">{apk.size ? formatBytes(apk.size) : PACKAGE_LABEL.apk}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-[13px] font-medium">Choisir un fichier</div>
+                      <div className="text-xs text-muted">.apk</div>
+                    </>
+                  )}
+                </div>
+              </button>
+            </Field>
+            {apk && (
+              <div className="-mt-2 flex flex-col gap-3">
+                <Field label="Version Android">
+                  <input
+                    value={androidVersion}
+                    onChange={(e) => setAndroidVersion(e.target.value)}
+                    placeholder={`Comme ci-dessus (${version || "1.0"})`}
+                    className="input"
+                  />
+                </Field>
+                <Field label="Nom du paquet Android">
+                  <input
+                    value={androidAppId}
+                    onChange={(e) => setAndroidAppId(e.target.value)}
+                    placeholder="com.studio.jeu"
+                    className="input"
+                  />
+                </Field>
+                <p className="-mt-1 text-xs leading-relaxed text-muted">
+                  Facultatif : permet de reconnaître l'application si elle est déjà installée sur le téléphone.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Right column: details */}
@@ -304,7 +383,6 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
                   setName(e.target.value);
                   if (errors.name) setErrors((x) => ({ ...x, name: undefined }));
                 }}
-                placeholder="Ex. Nebula Drift"
                 className={`input text-base font-medium ${errors.name ? "!border-red-400" : ""}`}
               />
             </Field>
@@ -364,7 +442,7 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
               />
             </Field>
 
-            <label className="flex items-center justify-between gap-4 rounded-2xl bg-surface-2 px-4 py-3">
+            <label className="flex items-center justify-between gap-4">
               <div>
                 <div className="text-sm font-medium">Mettre à la une</div>
                 <div className="text-xs text-muted">Affiche l'application dans la grande bannière d'accueil.</div>
@@ -372,7 +450,7 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
               <Switch checked={featured} onChange={setFeatured} label="Mettre à la une" />
             </label>
 
-            <label className="flex items-center justify-between gap-4 rounded-2xl bg-surface-2 px-4 py-3">
+            <label className="flex items-center justify-between gap-4">
               <div>
                 <div className="text-sm font-medium">Mise à jour automatique intégrée</div>
                 <div className="text-xs text-muted">
@@ -431,13 +509,12 @@ function AppForm({ state, saving, setSaving, onClose }: Props) {
 
         {!inTauri && (
           <p className="mt-4 rounded-xl bg-accent-soft px-4 py-2.5 text-xs text-accent">
-            Mode démo navigateur : les fichiers ne peuvent être ajoutés que dans l'application Tauri (npm run tauri dev).
+            Mode démo : les fichiers ne peuvent être ajoutés que dans l'application Nexora Store.
           </p>
         )}
       </div>
 
       <ModalFooter>
-        <span className="mr-auto text-xs text-muted">Astuce : tu peux glisser plusieurs fichiers à la fois dans la fenêtre.</span>
         <Button variant="ghost" onClick={onClose} disabled={saving}>
           Annuler
         </Button>
