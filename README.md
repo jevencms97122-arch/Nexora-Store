@@ -25,16 +25,20 @@ npm run android:build    # APK dans src-tauri/gen/android/app/build/outputs/apk/
   (jamais commitée). **Garde toujours la même clé** : Android refuse une mise à jour signée avec une autre.
 - Le numéro de version vient de `src-tauri/tauri.conf.json` (`version`), comme sur Windows.
 
-### Publier une mise à jour de Nexora Store pour Android
+### Publier une mise à jour (Windows et/ou Android)
 
-1. Monte la version dans `package.json`, `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
-2. `npm run android:build`.
-3. Dans PocketBase, collection `store_releases` : nouvel enregistrement avec `platform` = `android`,
-   `version` (ex. `0.2.0`), le fichier `apk` (`app-universal-release.apk`) et des `notes` facultatives.
+Avec Claude Code : `/maj-store 0.2.1 android` (ou `windows`, ou `les deux`). Le skill monte la version,
+commite, construit et publie la release GitHub.
 
-Au lancement (et à chaque retour dans l'app), Nexora Store compare sa version à la plus récente de
-`store_releases`, télécharge l'APK et l'installe. Sur Android 12 et plus, à partir de la 2e mise à jour,
-l'installation se fait sans confirmation ; avant, Android affiche « Mettre à jour ? ».
+- Windows : le tag `v0.2.1` lance le build GitHub (`.github/workflows/release.yml`), qui publie l'installeur
+  et `latest.json`.
+- Android : l'APK signé est construit sur ce PC (`npm run android:build`) puis ajouté à la release
+  (`v0.2.1` avec Windows, ou `android-v0.2.1` pour Android seul, jamais marquée « Latest » pour ne pas
+  casser la mise à jour Windows).
+
+Au lancement (et à chaque retour dans l'app), Nexora Store Android prend la release GitHub la plus récente
+qui contient un `.apk`, la compare à sa version, télécharge l'APK et l'installe. Sur Android 12 et plus,
+à partir de la 2e mise à jour, l'installation se fait sans confirmation ; avant, Android affiche « Mettre à jour ? ».
 
 ### Applications du catalogue
 

@@ -2,7 +2,6 @@ import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { POCKETBASE_URL } from "../lib/config";
 import { isNewerVersion } from "../lib/format";
 import { android, inTauri, isAndroid, native } from "../lib/native";
 
@@ -32,27 +31,43 @@ interface AndroidRelease {
   notes: string;
 }
 
-/** Newest Android build of the store, published in the PocketBase `store_releases` collection. */
+const RELEASES_API = "https://api.github.com/repos/jevencms97122-arch/Nexora-Store/releases?per_page=20";
+
+interface GithubRelease {
+  tag_name: string;
+  body: string | null;
+  draft: boolean;
+  prerelease: boolean;
+  assets: { name: string; browser_download_url: string }[];
+}
+
+/**
+ * Newest Android build of the store: the most recent GitHub release that carries an `.apk`
+ * (tag `v0.2.1` for Windows and Android together, `android-v0.2.1` for Android alone).
+ */
 async function latestAndroidRelease(): Promise<AndroidRelease | null> {
-  const filter = encodeURIComponent('platform="android"');
-  const res = await fetch(
-    `${POCKETBASE_URL}/api/collections/store_releases/records?filter=${filter}&sort=-created&perPage=1&skipTotal=1`,
-    { signal: AbortSignal.timeout(15_000) },
-  );
+  const res = await fetch(RELEASES_API, {
+    headers: { Accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) throw new Error(`Serveur de mises à jour indisponible (${res.status})`);
-  const item = ((await res.json()) as { items: { id: string; version: string; apk: string; notes?: string }[] }).items[0];
-  if (!item?.apk || !item.version) return null;
-  return {
-    version: item.version,
-    url: `${POCKETBASE_URL}/api/files/store_releases/${item.id}/${encodeURIComponent(item.apk)}`,
-    notes: item.notes ?? "",
-  };
+  for (const release of (await res.json()) as GithubRelease[]) {
+    if (release.draft || release.prerelease) continue;
+    const apk = release.assets.find((a) => a.name.toLowerCase().endsWith(".apk"));
+    if (!apk) continue;
+    return {
+      version: release.tag_name.replace(/^(android-)?v/i, ""),
+      url: apk.browser_download_url,
+      notes: release.body ?? "",
+    };
+  }
+  return null;
 }
 
 /**
  * Keeps Nexora Store up to date.
- * Windows: GitHub Releases, installed when the user asks. Android: PocketBase, installed on its own
- * as soon as it is found, at every start and every return to the app.
+ * Both come from GitHub Releases. Windows: installed when the user asks. Android: installed on its
+ * own as soon as it is found, at every start and every return to the app.
  */
 export function UpdaterRoot({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<UpdateStatus>("idle");
